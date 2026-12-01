@@ -84,16 +84,6 @@ svg.chart{width:100%;height:auto;display:block}
   <div class="stats" id="stats"></div>
 
   <div class="card">
-    <h2>油耗趋势 <span>每次加满一段 · 未加满并入下次</span></h2>
-    <div id="chartCons"></div>
-  </div>
-
-  <div class="card">
-    <h2>每月油费</h2>
-    <div id="chartMonth"></div>
-  </div>
-
-  <div class="card">
     <h2 id="formTitle">记一笔加油</h2>
     <label>加油时间</label>
     <input type="datetime-local" id="fDate">
@@ -110,6 +100,16 @@ svg.chart{width:100%;height:auto;display:block}
     <div class="preview" id="preview">输入金额和油价后，这里会实时算出加油量、加油前剩余油量和本次油耗。</div>
     <button class="btn" id="saveBtn">保存这笔</button>
     <button class="btn ghost" id="cancelEditBtn" style="display:none">取消编辑</button>
+  </div>
+
+  <div class="card">
+    <h2>每月油费</h2>
+    <div id="chartMonth"></div>
+  </div>
+
+  <div class="card">
+    <h2>油耗趋势 <span>每次加满一段 · 未加满并入下次</span></h2>
+    <div id="chartCons"></div>
   </div>
 
   <div class="card">
