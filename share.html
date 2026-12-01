@@ -21,8 +21,10 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragi
 .tabbar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:50;padding-bottom:env(safe-area-inset-bottom)}
 .tabbar button{flex:1;padding:13px 0 11px;border:none;background:none;font-size:15px;color:var(--muted);cursor:pointer}
 .tabbar button.active{color:var(--green);font-weight:700}
-.hero{background:linear-gradient(160deg,#17a97a,#0b6b4a);border-radius:0 0 24px 24px;color:#fff;text-align:center;padding:30px 16px 22px;margin:0 -12px 14px}
-.hero .pump{font-size:76px;line-height:1;filter:drop-shadow(0 4px 10px rgba(0,0,0,.25))}
+.seg{display:flex;gap:6px;margin-bottom:10px}
+.seg button{flex:1;padding:7px 0;border:1px solid var(--line);background:#fff;border-radius:8px;font-size:13px;color:var(--muted);cursor:pointer}
+.seg button.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+.hero{background:linear-gradient(160deg,#17a97a,#0b6b4a);border-radius:0 0 24px 24px;color:#fff;text-align:center;padding:18px 16px 20px;margin:0 -12px 14px}
 .hero h1{margin:12px 0 4px;font-size:26px;letter-spacing:1px}
 .hero p{margin:0;font-size:13px;opacity:.88}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
@@ -76,7 +78,6 @@ svg.chart{width:100%;height:auto;display:block}
 <div class="wrap">
   <div id="viewHome">
   <div class="hero">
-    <div class="pump">⛽</div>
     <h1>Tiguan L 油耗账本</h1>
     <p>大众 Tiguan L · 60L油箱 · 每次加满，剩余油量自动算</p>
   </div>
@@ -108,7 +109,13 @@ svg.chart{width:100%;height:auto;display:block}
   </div>
 
   <div class="card">
-    <h2>油耗趋势 <span>每次加满一段 · 未加满并入下次</span></h2>
+    <h2>油耗趋势 <span>可切换按次、月均、季度、半年</span></h2>
+    <div class="seg" id="consSeg">
+      <button data-mode="each" class="on">按次</button>
+      <button data-mode="month">月均</button>
+      <button data-mode="quarter">季度</button>
+      <button data-mode="half">半年</button>
+    </div>
     <div id="chartCons"></div>
   </div>
 
@@ -238,9 +245,30 @@ function renderStats(a){
     statHTML('加油周期', a.cycle != null ? a.cycle.toFixed(1) : '--', '天/次', false);
 }
 
-// ---- 趋势图 ----
+// ---- 趋势图（按次 / 月均 / 季度 / 半年） ----
+let consMode = 'each';
+function aggregateCons(a, mode){
+  const segs = a.recs.filter(r=>a.segInfo[r.id]).map(r=>({d:new Date(r.d), L:a.segInfo[r.id].L, km:a.segInfo[r.id].km}));
+  if(mode === 'each') return segs.map(s=>({d:s.d, v:s.L/s.km*100, label:(s.d.getMonth()+1) + '/' + s.d.getDate()}));
+  const keyFn = mode === 'month' ? (d=> d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'))
+    : mode === 'quarter' ? (d=> d.getFullYear() + '-Q' + (Math.floor(d.getMonth()/3)+1))
+    : (d=> d.getFullYear() + '-H' + (d.getMonth() < 6 ? 1 : 2));
+  const labelFn = mode === 'month' ? (k=> parseInt(k.slice(5,7),10) + '月')
+    : mode === 'quarter' ? (k=> k.slice(6,7) + '季度')
+    : (k=> k.slice(5) === 'H1' ? '上半年' : '下半年');
+  const groups = new Map();
+  segs.forEach(s=>{
+    const k = keyFn(s.d);
+    const g = groups.get(k) || {L:0, km:0, d:s.d};
+    g.L += s.L; g.km += s.km; if(s.d > g.d) g.d = s.d;
+    groups.set(k, g);
+  });
+  const pts = [];
+  groups.forEach((g,k)=>{ if(g.km > 0) pts.push({d:g.d, v:g.L/g.km*100, label:labelFn(k)}); });
+  return pts;
+}
 function renderChartCons(a){
-  const pts = a.recs.filter(r=>a.cons[r.id] != null).map(r=>({d:new Date(r.d), v:a.cons[r.id]}));
+  const pts = aggregateCons(a, consMode);
   const box = document.getElementById('chartCons');
   if(pts.length < 2){ box.innerHTML = '<p class="note">再记两笔加满后，这里会画出油耗趋势。</p>'; return; }
   const W = 520, H = 190, PL = 34, PR = 8, PT = 14, PB = 26;
@@ -256,12 +284,18 @@ function renderChartCons(a){
   let dots = '', labels = '';
   pts.forEach((p,i)=>{
     dots += '<circle cx="' + X(i) + '" cy="' + Y(p.v) + '" r="3.5" fill="#149a6d"/>';
-    if(i % 3 === 0 || i === pts.length-1) labels += '<text x="' + X(i) + '" y="' + (H-8) + '" font-size="10" fill="#6b7280" text-anchor="middle">' + (p.d.getMonth()+1) + '/' + p.d.getDate() + '</text>';
+    if(i % 3 === 0 || i === pts.length-1) labels += '<text x="' + X(i) + '" y="' + (H-8) + '" font-size="10" fill="#6b7280" text-anchor="middle">' + p.label + '</text>';
   });
   box.innerHTML = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '">' + g +
     '<path d="' + line + '" fill="none" stroke="#149a6d" stroke-width="2.5" stroke-linejoin="round"/>' + dots + labels + '</svg>' +
-    '<p class="mini">最近一段：' + pts[pts.length-1].v.toFixed(2) + ' L/100km（' + fmtDate(a.recs.filter(r=>a.cons[r.id]!=null).pop().d) + '）· 最高 ' + Math.max(...vs).toFixed(2) + ' · 最低 ' + Math.min(...vs).toFixed(2) + '</p>';
+    '<p class="mini">' + ({each:'最近一段', month:'最近一月', quarter:'最近一季度', half:'最近半年'})[consMode] + '：' + pts[pts.length-1].v.toFixed(2) + ' L/100km（' + pts[pts.length-1].label + '）· 最高 ' + Math.max(...vs).toFixed(2) + ' · 最低 ' + Math.min(...vs).toFixed(2) + '</p>';
 }
+
+document.querySelectorAll('#consSeg button').forEach(b=> b.addEventListener('click', ()=>{
+  consMode = b.dataset.mode;
+  document.querySelectorAll('#consSeg button').forEach(x=>x.classList.toggle('on', x === b));
+  if(lastA) renderChartCons(lastA);
+}));
 
 // ---- 每月油费柱状图 ----
 function renderChartMonth(a){
